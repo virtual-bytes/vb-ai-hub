@@ -30,12 +30,13 @@ from .projects import (
 )
 from .archive import add_attachment, add_files, add_links, add_worklog, blob_path, bundle, card_archive, gc_blobs
 from .cards import bulk, delete_card, patch_card, reconcile_code, restore_card, trash_card, upsert
+from .home import home
 from .usage import add_usage, parse_prices, project_usage, set_gpu_usage, usage_report, usage_stats
 from .sources import handle_hook, handle_ingest, import_export
 from .litellm import litellm_wake
 from .owui import owui_wake
 from .notifications import notify
-from .generate import discard_draft, draft_state, gather, handoff_sources, jobs, run_job, save_draft, start_job
+from .generate import discard_draft, draft_state, gather, handoff_sources, jobs, run_job, save_draft, start_digests, start_job
 from .retrieval import ask, index_chunks
 from .backup import backup_now, redact_existing
 from .mcp import handle as mcp_handle
@@ -186,6 +187,11 @@ class ApiRoutes:
         if seg[:2] == ["api", "users"] and len(seg) == 3 and method == "DELETE":
             delete_user(seg[2], self.who().get("id"))
             return self.send_json({"ok": True})
+        if path == "/api/home" and method == "GET":
+            return self.send_json(home(q.get("today", ""), q.get("days", "7")))
+        if path == "/api/digests" and method == "POST":
+            job = start_digests()
+            return self.send_json({k: v for k, v in job.items() if k != "event"}, 202)
         if path == "/api/usage/report" and method == "GET":
             return self.send_json(usage_report(q.get("today", "")))
         if path == "/api/usage/stats" and method == "GET":
@@ -398,6 +404,7 @@ class ApiRoutes:
                 db.conn.execute("UPDATE cards SET task_id=NULL WHERE task_id=?", (tid,))
                 db.conn.execute("DELETE FROM tasks WHERE id=?", (tid,))
                 db.conn.execute("DELETE FROM search WHERE card_id=?", (f"task:{tid}",))
+                db.conn.execute("DELETE FROM events WHERE card_id=?", (f"task:{tid}",))
                 db.conn.commit()
             broadcast("reload", {"reason": "task"})
             return self.send_json({"ok": True})

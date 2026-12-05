@@ -20,6 +20,7 @@ function connect() {
   };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (["card", "delete", "library", "usage", "reload"].includes(m.kind)) homeSoon();
     if (m.kind === "hello") checkVersion(m.data.version);
     else if (m.kind === "card") {
       const isNew = !state.cards.has(m.data.id); state.cards.set(m.data.id, m.data); render();
@@ -44,5 +45,6 @@ async function refresh() {
     if (state.view === "library") refreshLibrary();
     if (state.view === "settings" && !settingsFilled) fillSettings();
     if (state.view === "usage") renderUsagePage();
+    if (state.view === "home") loadHome();
   } catch (e) { if (e.message !== "unauthorized") toast("Could not load: " + e.message); }
 }

@@ -258,17 +258,33 @@ def start_job(kind, scope, oid, review=False, exclude=()):
     return jobs[jid]
 
 
-def weekly_digests():
+def weekly_digests() -> dict:
+    """Write this week's digest for every active project. Returns the projects written and the ones that failed;
+    why they failed goes to the log, because the error can name the model's address."""
     since = now() - 7 * 86400
     rows = db.conn.execute("SELECT DISTINCT p.id, p.name FROM projects p JOIN cards c ON c.project=p.name WHERE c.last_activity>=? AND c.deleted_at IS NULL AND p.status!='archived'", (since,)).fetchall()
-    done = []
+    done, failed = [], []
     for r in rows:
         try:
             with gen_lock:
                 generate("digest", "project", r["id"])
             done.append(r["name"])
         except Exception as e:
+            failed.append(r["name"])
             print(f"digest {r['name']}: {e!r}", flush=True)
     if done:
         notify("Weekly digests ready", f"{len(done)} projects: " + ", ".join(done[:8]), "")
-    return done
+    if failed and not done:
+        raise RuntimeError("No digest could be written. Details are in the hub's log.")
+    return {"projects": done, "failed": failed}
+
+
+digest_lock = threading.Lock()
+
+
+def start_digests() -> dict:
+    """The digest run in progress, or a new one. The button and the weekly run both come through here, so they
+    never run side by side."""
+    with digest_lock:
+        running = next((j for j in jobs.values() if j["kind"] == "digests" and j["status"] == "running"), None)
+        return running or run_job("digests", weekly_digests)

@@ -19,7 +19,7 @@ function renderSettingsStatus() {
       await post("/api/integrations/owui/apply-removals", {}); box.textContent = "Removing on the next sync…";
     };
   }
-  statusLine("#digestDot", "#digestStatus", parseStatus("digest_status"), s => `Last digests ${ago(s.at)}: ${(s.projects || []).length} projects`, "No digests yet");
+  statusLine("#digestDot", "#digestStatus", parseStatus("digest_status"), s => `Last digests ${ago(s.at)}: ${(s.projects || []).length} projects${(s.failed || []).length ? `, ${s.failed.length} failed` : ""}`, "No digests yet");
   statusLine("#notifyDot", "#notifyStatus", st.notify_url ? parseStatus("notify_status") : null, s => `Last sent ${ago(s.at)}${s.last ? ": " + s.last : ""}`, st.notify_url ? "Configured, nothing sent yet" : "Off");
   statusLine("#backupDot", "#backupStatus", st.backup_configured ? parseStatus("backup_status") : null,
     s => `Last backup ${ago(s.at)}: ${s.snapshot} (${size(s.db_size)}), ${s.blobs_copied} new files, ${s.snapshots} snapshots kept`,

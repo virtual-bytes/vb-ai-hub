@@ -268,7 +268,8 @@ class Page(Hub):
         surfaces = ("bg", "panel", "col")
         pairs = [(t, s) for t in ("text", "muted", "faint", "accent", "run", "wait", "err") for s in surfaces]
         pairs += [("text", "accent-soft"), ("muted", "accent-soft"), ("faint", "accent-soft"), ("accent", "accent-soft"), ("code", "code-soft"),
-                  ("chat", "chat-soft"), ("owui", "owui-soft"), ("manual", "manual-soft"), ("onaccent", "accent"), ("onerr", "err")]
+                  ("chat", "chat-soft"), ("owui", "owui-soft"), ("manual", "manual-soft"), ("onaccent", "accent"), ("onerr", "err"),
+                  ("run", "run-soft"), ("wait", "wait-soft"), ("err", "err-soft")]
         media = re.search(r"@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme=\"light\"\]\) \{(.*?)\}", css, re.S).group(1)
         dark = block(':root[data-theme="dark"]')
         self.assertEqual(dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", media)), dark, "the two dark blocks must match")
@@ -2041,6 +2042,189 @@ except PermissionError as e: print(e)
             # people behind one proxy or router share an address, and a lock would shut them all out.
             self.assertEqual(lines[1], "wrong username or password slowed")
             self.assertEqual(lines[2], "signed in carol")
+
+
+class Home(AccountHelpers, Hub):
+    day = staticmethod(lambda n: (date.fromisoformat(TODAY) + timedelta(days=n)).isoformat())
+
+    def home(self, days=7):
+        return self.ok("GET", f"/api/home?today={TODAY}&days={days}")
+
+    def test_tasks_are_laned_by_due_date(self):
+        pid = self.ok("POST", "/api/projects", {"name": "Lanes"})["id"]
+        before = self.home()["tasks"]
+        for title, due in (("late", self.day(-2)), ("now", TODAY), ("soon", self.day(3)), ("far", self.day(30)), ("whenever", "")):
+            self.ok("POST", "/api/tasks", {"project_id": pid, "title": title, "due": due})
+        done = self.ok("POST", "/api/tasks", {"project_id": pid, "title": "finished"})
+        self.ok("PATCH", f"/api/tasks/{done['id']}", {"status": "done"})
+        h = self.home()
+        lanes = {k: h["tasks"]["lanes"][k]["count"] - before["lanes"][k]["count"] for k in ("overdue", "today", "week", "later", "none")}
+        self.assertEqual(lanes, {"overdue": 1, "today": 1, "week": 1, "later": 1, "none": 1})
+        self.assertEqual(h["tasks"]["open"] - before["open"], 5)
+        self.assertEqual(h["tasks"]["done"] - before["done"], 1)
+        self.assertEqual(h["tasks"]["lanes"]["week"]["next"], self.day(3))
+        mine = [t["title"] for t in h["due"] if t["project"] == "Lanes"]
+        self.assertEqual(mine, ["late", "now", "soon"])  # oldest first, nothing beyond a week, nothing undated
+        prog = next(p for p in h["progress"] if p["name"] == "Lanes")
+        self.assertEqual((prog["done"], prog["total"]), (1, 6))
+        kinds = [(e["type"], e["title"]) for e in h["feed"] if e.get("project") == "Lanes"]
+        self.assertIn(("task_done", "finished"), kinds)
+        self.assertIn(("task_added", "late"), kinds)
+
+    def test_sessions_tokens_and_projects_follow_the_period(self):
+        self.ok("POST", "/api/projects", {"name": "Periods"})
+        before7, before30 = self.home(7), self.home(30)
+        cid = self.hook("home-period", title="period work")["id"]
+        self.ok("PATCH", f"/api/cards/{self.q(cid)}", {"project": "Periods"})
+        self.ok("POST", f"/api/cards/{self.q(cid)}/usage", {"models": {"home-model": {"input": 3, "output": 300}},
+                "days": {TODAY: {"home-model": {"input": 1, "output": 100}}, self.day(-10): {"home-model": {"input": 2, "output": 200}}}})
+        h7, h30 = self.home(7), self.home(30)
+        self.assertEqual((h7["days"], h30["days"]), (7, 30))
+        self.assertEqual(h7["sessions"]["count"] - before7["sessions"]["count"], 1)
+        self.assertEqual(h7["tokens"]["total"] - before7["tokens"]["total"], 101)
+        self.assertEqual(h30["tokens"]["total"] - before30["tokens"]["total"], 303)
+        row = next(p for p in h7["projects"] if p["name"] == "Periods")
+        self.assertEqual((row["sessions"], row["tokens"]), (1, 101))
+        session = next(e for e in h7["feed"] if e["type"] == "session" and e.get("card") == cid)
+        self.assertEqual((session["title"], session["project"]), ("period work", "Periods"))
+        self.assertEqual(self.ok("GET", f"/api/home?today=not-a-day&days=99")["days"], 7)
+
+    def test_every_period_counts_its_own_days(self):
+        before = {d: self.home(d)["tokens"]["total"] for d in (1, 7, 30, 90, 365)}
+        cid = self.hook("home-periods-all", title="spread out")["id"]
+        days = {self.day(-n): {"spread-model": {"input": 0, "output": out}} for n, out in ((0, 1), (3, 10), (20, 100), (60, 1000), (200, 10000), (400, 100000))}
+        self.ok("POST", f"/api/cards/{self.q(cid)}/usage", {"models": {"spread-model": {"input": 0, "output": 111111}}, "days": days})
+        added = {d: self.home(d)["tokens"]["total"] - before[d] for d in before}
+        self.assertEqual(added, {1: 1, 7: 11, 30: 111, 90: 1111, 365: 11111})
+        self.assertEqual([self.home(d)["days"] for d in (1, 90, 365)], [1, 90, 365])
+        for bad in ("0", "2", "-7", "365.0", "1e3", ""):
+            self.assertEqual(self.ok("GET", f"/api/home?today={TODAY}&days={bad}")["days"], 7, bad)
+
+    def test_cost_follows_the_period(self):
+        self.ok("POST", "/api/settings", {"model_prices": "period-priced = 0, 1, 0, 0"})
+        cid = self.hook("home-cost-periods", title="cost")["id"]
+        days = {self.day(-n): {"period-priced": {"input": 0, "output": out}} for n, out in ((0, 1_000_000), (20, 2_000_000), (60, 4_000_000), (100, 8_000_000))}
+        self.ok("POST", f"/api/cards/{self.q(cid)}/usage", {"models": {"period-priced": {}}, "days": days})
+        cost = lambda d: next((m["cost"] for m in self.home(d)["tokens"]["by_model"] if m["name"] == "period-priced"), 0)
+        self.assertEqual([round(cost(d), 2) for d in (1, 7, 30, 90, 365)], [1, 1, 3, 7, 15])
+        h = self.home(90)
+        self.assertGreaterEqual(round(h["tokens"]["cost_before"], 2), 8)  # day -100 is in the 90 days before
+        self.assertGreaterEqual(round(h["tokens"]["cost"], 2), 7)
+
+    def test_a_task_claude_adds_shows_once(self):
+        self.ok("POST", "/api/projects", {"name": "Via MCP"})
+        status, out = self.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "add_task", "arguments": {"project": "Via MCP", "title": "From Claude"}}})
+        self.assertEqual(status, 200, out)
+        tid = json.loads(out["result"]["content"][0]["text"])["id"]
+        self.ok("PATCH", f"/api/tasks/{tid}", {"priority": "high"})
+        self.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "update_task", "arguments": {"task_id": tid, "status": "done"}}})
+        rows = [e for e in self.home()["feed"] if e.get("task") == tid]
+        self.assertEqual(sorted(e["type"] for e in rows), ["mcp", "task_added", "task_done"])
+        self.assertEqual(next(e for e in rows if e["type"] == "task_added").get("via"), "mcp")
+        self.assertIn("status", next(e for e in rows if e["type"] == "mcp")["changes"])
+
+    def test_budget_and_handoffs(self):
+        self.ok("POST", "/api/settings", {"budget_monthly": "250"})
+        pid = self.ok("POST", "/api/projects", {"name": "Handed"})["id"]
+        before = self.home()["handoffs"]["count"]
+        self.ok("PUT", f"/api/owners/{self.q('project:' + pid)}/attachments?name=HANDOFF.md&kind=handoff&path=h", b"# Handoff\n")
+        h = self.home()
+        self.assertEqual(h["handoffs"]["count"] - before, 1)
+        self.assertEqual(h["handoffs"]["newest"]["project"], "Handed")
+        self.assertEqual(h["budget"]["monthly"], 250)
+        self.assertGreaterEqual(h["budget"]["days_left"], 0)
+        self.assertTrue(any(e["type"] == "handoff" and e["project"] == "Handed" for e in h["feed"]))
+
+    def test_members_read_home_but_only_admins_write_digests(self):
+        self.ensure_admin()
+        self.call("POST", "/api/users", {"username": "home-member", "password": self.PW})
+        h = self.sign_in("home-member")
+        status, body, _ = self.raw("GET", f"/api/home?today={TODAY}", None, h)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.raw("POST", "/api/digests", {}, h)[0], 403)
+        status, job = self.call("POST", "/api/digests", {})
+        self.assertEqual(status, 202, job)
+        for _ in range(100):
+            job = self.ok("GET", f"/api/jobs/{job['id']}")
+            if job["status"] != "running":
+                break
+            time.sleep(0.1)
+        self.assertEqual(job["status"], "done", job)
+
+    def test_days_far_from_today_fall_back_to_today(self):
+        for day in ("0001-01-01", "0001-01-07", "9999-12-31", "2999-01-01", self.day(-30)):
+            status, out = self.call("GET", f"/api/home?today={day}&days=30")
+            self.assertEqual(status, 200, f"{day}: {out}")
+            self.assertEqual(out["today"], TODAY)
+        self.assertEqual(self.ok("GET", f"/api/home?today={self.day(1)}")["today"], self.day(1))  # a time zone ahead of the server
+
+    def test_trashed_cards_stay_off_home(self):
+        cid = self.ok("POST", "/api/ingest", {"source": "my-tool", "id": "home-trash", "title": "Binned session", "project": "Binned"})["id"]
+        self.ok("PUT", f"/api/cards/{self.q(cid)}/attachments?name=HANDOFF-binned.md&kind=handoff&path=hb", b"# Binned\n")
+        self.ok("POST", f"/api/cards/{self.q(cid)}/usage", {"models": {"m": {"input": 5, "output": 5}}, "days": {TODAY: {"m": {"input": 5, "output": 5}}}})
+        before = self.home()
+        self.assertIn("Binned", [p["name"] for p in before["projects"]])
+        self.ok("DELETE", f"/api/cards/{self.q(cid)}")
+        h = self.home()
+        self.assertEqual(h["handoffs"]["count"], before["handoffs"]["count"] - 1)
+        self.assertFalse([e for e in h["feed"] if e.get("owner") == cid or e.get("card") == cid])
+        self.assertNotIn("Binned", [p["name"] for p in h["projects"]])
+        self.assertNotEqual((h["handoffs"]["newest"] or {}).get("project"), "Binned")
+        self.assertEqual(h["tokens"]["total"], before["tokens"]["total"])  # the tokens were still spent
+
+    def test_archived_projects_stay_off_home(self):
+        pid = self.ok("POST", "/api/projects", {"name": "Shelved"})["id"]
+        self.ok("POST", "/api/tasks", {"project_id": pid, "title": "shelved task"})
+        self.ok("POST", "/api/ingest", {"source": "my-tool", "id": "home-shelved", "title": "Shelved session", "project": "Shelved"})
+        self.ok("PUT", f"/api/owners/{self.q('project:' + pid)}/attachments?name=HANDOFF-shelved.md&kind=handoff&path=h", b"# Shelved\n")
+        self.ok("PUT", f"/api/owners/{self.q('project:' + pid)}/attachments?name=DIGEST-Shelved.md&kind=digest&path=generated:digest", b"# Digest\n")
+        self.assertEqual(self.home()["digest"]["project"], "Shelved")
+        self.ok("PATCH", f"/api/projects/{pid}", {"status": "archived"})
+        h = self.home()
+        self.assertFalse([e for e in h["feed"] if e.get("project") == "Shelved"])
+        self.assertNotIn("Shelved", [p["name"] for p in h["projects"]])
+        self.assertNotEqual((h["digest"] or {}).get("project"), "Shelved")
+
+    def test_a_deleted_task_leaves_no_title_on_home(self):
+        self.ok("POST", "/api/projects", {"name": "Tidy"})
+        _, out = self.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "add_task", "arguments": {"project": "Tidy", "title": "Private plan to delete"}}})
+        tid = json.loads(out["result"]["content"][0]["text"])["id"]
+        self.ok("DELETE", f"/api/tasks/{tid}")
+        self.assertNotIn("Private plan to delete", json.dumps(self.home()["feed"]))
+
+    def test_missing_handoffs_match_the_library(self):
+        self.hook("home-unrecorded", cwd="/tmp/unrecorded-proj")
+        self.ok("PATCH", f"/api/cards/{self.q(self.hook('home-unrecorded')['id'])}", {"project": "Unrecorded"})
+        flagged = [p["name"] for p in self.ok("GET", f"/api/library/overview?today={TODAY}")["projects"] if p["unrecorded"]]
+        self.assertIn("Unrecorded", flagged)
+        self.assertEqual(self.home()["handoffs"]["missing"], len(flagged))
+
+    def test_many_requests_at_once_share_a_build(self):
+        results = []
+        threads = [threading.Thread(target=lambda: results.append(self.home(30))) for _ in range(12)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(len(results), 12)
+        self.assertEqual({r["today"] for r in results}, {TODAY})
+        pid = self.ok("POST", "/api/projects", {"name": "Fresh"})["id"]  # a later request never gets an earlier answer
+        self.ok("POST", "/api/tasks", {"project_id": pid, "title": "fresh task"})
+        self.assertIn("fresh task", [e["title"] for e in self.home(30)["feed"]])
+
+
+class HomeDigests(Hub):
+    def test_a_digest_run_that_fails_says_so(self):
+        self.ok("POST", "/api/settings", {"owui_url": f"http://127.0.0.1:{free_port()}", "owui_key": "k"})  # nothing listens there
+        self.ok("POST", "/api/ingest", {"source": "my-tool", "id": "home-digest", "title": "Active", "project": "Digested", "worklog": "did things"})
+        job = self.ok("POST", "/api/digests", {})
+        for _ in range(100):
+            job = self.ok("GET", f"/api/jobs/{job['id']}")
+            if job["status"] != "running":
+                break
+            time.sleep(0.1)
+        self.assertEqual(job["status"], "error", job)
+        self.assertNotIn("127.0.0.1", job["error"])  # the model's address stays in the log
 
 
 if __name__ == "__main__":

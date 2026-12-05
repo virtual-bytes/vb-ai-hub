@@ -1,10 +1,17 @@
 // ---------- top bar controls
 $("#search").addEventListener("input", e => {
   state.q = e.target.value.trim().toLowerCase();
+  if (state.view === "home" && state.q) return showView("library");  // Home has no list of its own, so search the library
   if (state.view === "board") return renderBoard();
   if (state.view === "tasks") return renderTasksView();
   if (state.libMode !== "project") state.libMode = "project";
   clearTimeout(searchT); searchT = setTimeout(() => state.q ? runSearch() : (renderPicker(), renderLibraryMain()), 220);
+});
+document.addEventListener("keydown", e => {
+  if ((e.key || "").toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  e.preventDefault();
+  if ($("#search").hidden) showView("library");
+  $("#search").focus(); $("#search").select();
 });
 $("#srcSeg").onclick = e => { const b = e.target.closest("[data-src]"); if (!b) return; state.src = b.dataset.src; store("kb.src", state.src); renderSources(); renderBoard(); };
 

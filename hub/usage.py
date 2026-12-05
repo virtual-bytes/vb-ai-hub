@@ -164,10 +164,11 @@ def price_of(model, prices):
     return prices[max((p for p in prices if model.startswith(p)), key=len, default="")] if any(model.startswith(p) for p in prices) else None
 
 
-def priced_rows(day_now):
+def priced_rows(day_now, since=""):
+    """Every usage row up to day_now with its cost, from `since` on when that's given."""
     prices = parse_prices(setting("model_prices"))
     rows, unpriced = [], set()
-    for r in db.conn.execute("SELECT card_id, day, model, source, input, output, cache_read, cache_write FROM usage_daily WHERE day<=?", (day_now,)):
+    for r in db.conn.execute("SELECT card_id, day, model, source, input, output, cache_read, cache_write FROM usage_daily WHERE day>=? AND day<=?", (since, day_now)):
         p = price_of(r["model"], prices)
         if p is None:
             unpriced.add(r["model"])

@@ -1,19 +1,20 @@
 // ---------- views and the side menu
-const VIEWS = { board: "Board", tasks: "Tasks", library: "Library", usage: "Usage", settings: "Settings" };
+const VIEWS = { home: "Home", board: "Board", tasks: "Tasks", library: "Library", usage: "Usage", settings: "Settings" };
 function renderTitle() { $("#viewTitle").textContent = VIEWS[state.view]; }
 function showView(v) {
   state.view = v; store("kb.view", v);
   $$("[data-view]").forEach(b => b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   for (const id in VIEWS) $(`#${id}View`).classList.toggle("on", id === v);
   $("#srcSeg").hidden = $("#selectBtn").hidden = $("#modeBtn").hidden = v !== "board";
-  $("#addBtn").hidden = !["board", "library"].includes(v);
+  $("#addBtn").hidden = !["home", "board", "library"].includes(v);
   $("#search").hidden = v === "settings" || v === "usage";
   $("#askBtn").hidden = $("#trashBtn").hidden = v !== "library";
-  $("#projPick").hidden = v === "settings" || v === "usage";
+  $("#projPick").hidden = ["home", "settings", "usage"].includes(v);
   if (v !== "board" && state.selecting) setSelecting(false);
   $("#search").placeholder = v === "board" ? "Search cards" : v === "tasks" ? "Search tasks" : "Search the library";
+  if (v === "home" && state.q) { state.q = ""; $("#search").value = ""; }
   closeRail(); renderTitle(); renderPicker();
-  if (v === "library") refreshLibrary(); else if (v === "tasks") renderTasksView(); else if (v === "settings") fillSettings(); else if (v === "usage") { renderUsagePage(); loadUsagePage(); } else renderBoard();
+  if (v === "library") refreshLibrary(); else if (v === "tasks") renderTasksView(); else if (v === "settings") fillSettings(); else if (v === "usage") { renderUsagePage(); loadUsagePage(); } else if (v === "home") { renderHome(); loadHome(); } else renderBoard();
 }
 $$("[data-view]").forEach(b => b.onclick = () => showView(b.dataset.view));
 function openRail() { $("#rail").classList.add("open"); $("#scrim").classList.add("open"); }

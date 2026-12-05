@@ -3,7 +3,7 @@ WORKDIR /app
 COPY server.py hook.py install.sh ./
 COPY hub ./hub
 COPY web ./web
-RUN apk add --no-cache tzdata && adduser -D -u 10001 hub && mkdir /data /backup && chown hub /data /backup
+RUN apk upgrade --no-cache && apk add --no-cache tzdata && adduser -D -u 10001 hub && mkdir /data /backup && chown hub /data /backup
 USER hub
 ENV HUB_HOST=0.0.0.0 HUB_PORT=8787 HUB_DB=/data/hub.db PYTHONUNBUFFERED=1
 VOLUME /data

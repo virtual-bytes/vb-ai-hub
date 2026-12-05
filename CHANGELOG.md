@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0
+
+A new Home page. It's now the first thing you see: how the day, week, month, quarter or year went, what's due, what it cost and what changed. Before releasing it I had it reviewed for security and checked the image for known vulnerabilities; the fixes from that are below too.
+
+### Added
+
+- **Home.** A new first page that sums up today, the last 7, 30 or 90 days, or the last 12 months: sessions, handoffs, open tasks and Claude tokens with the change from the period before, tasks laid out by due date, the period's cost at API prices by model, with the month's budget below it, activity per project by sessions, tokens or tasks done, a feed of new sessions, handoffs, digests and task changes (including the ones Claude makes through MCP), what's due in the next week, progress per project, and a button to write the weekly digests now. Everything on it opens the item it's about.
+- **Digest results.** A digest run now says which projects failed instead of reporting nothing to write, and the button and the weekly run never overlap.
+- **Search from anywhere.** Ctrl K (or Cmd K) jumps to the search box. Typing on Home searches the library.
+
+### Changed
+
+- **Fresher system packages.** The image now upgrades its Alpine packages when it's built, so it doesn't wait for the official Python image to pick up fixes such as the latest OpenSSL. None of the vulnerabilities in the older packages could be reached through the hub.
+- **Tighter CI token.** The GitHub workflow's test job now only has read access to the repository.
+
 ## 1.0.2
 
 More security fixes. After 1.0.1 I had the fixed code reviewed a second time, and this release fixes what that review found. If you run 1.0.1, please update. If you run the hub with no token and no accounts and reach it by a name other than localhost or an IP address, add that name to `HUB_ALLOWED_HOSTS`.

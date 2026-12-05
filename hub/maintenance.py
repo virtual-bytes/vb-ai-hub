@@ -13,7 +13,7 @@ from .live import broadcast, status_json
 from .records import log_event
 from .cards import prune_projects, purge_trash
 from .notifications import check_budget, check_waiting, notify, task_reminders
-from .generate import weekly_digests
+from .generate import start_digests
 from .backup import backup_now
 
 
@@ -59,9 +59,18 @@ def maintenance_loop():
             if (setting("digest_enabled") == "true" and setting("owui_key") and local.weekday() == int_setting("digest_day", 0)
                     and local.hour >= int_setting("digest_hour", 7) and setting("last_digest_week") != week):
                 set_setting("last_digest_week", week)
-                threading.Thread(target=lambda: status_json("digest_status", ok=True, projects=weekly_digests()), daemon=True).start()
+                threading.Thread(target=scheduled_digests, daemon=True).start()
         except Exception as e:
             print(f"maintenance: {e!r}", flush=True)
+
+
+def scheduled_digests():
+    job = start_digests()
+    job["event"].wait()
+    if job["status"] == "done":
+        status_json("digest_status", ok=True, **job["result"])
+    else:
+        status_json("digest_status", ok=False, error=job.get("error", ""))
 
 
 def health(deep=False):

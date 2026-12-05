@@ -60,6 +60,9 @@ def connect():
             detail TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS events_card ON events(card_id, at);
+        CREATE INDEX IF NOT EXISTS events_kind ON events(kind, at);
+        CREATE INDEX IF NOT EXISTS cards_created ON cards(created_at);
+        CREATE INDEX IF NOT EXISTS cards_project ON cards(project);
         CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS attachments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,6 +73,7 @@ def connect():
             UNIQUE(card_id, path, sha)
         );
         CREATE INDEX IF NOT EXISTS attachments_card ON attachments(card_id, path, created_at);
+        CREATE INDEX IF NOT EXISTS attachments_kind ON attachments(kind, created_at);
         CREATE TABLE IF NOT EXISTS files_log (
             card_id TEXT NOT NULL, path TEXT NOT NULL, first_at REAL NOT NULL, last_at REAL NOT NULL,
             edits INTEGER NOT NULL DEFAULT 1, last_action TEXT NOT NULL DEFAULT 'edit', PRIMARY KEY (card_id, path)

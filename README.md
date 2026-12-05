@@ -2,10 +2,15 @@
 
 **VB AI Hub** is a self-hosted live board and project library for your AI work across Claude Code, claude.ai, Open WebUI, and any other tool that posts to it. It's plain Python with no dependencies and no build step, and all your data stays on your own server.
 
+- **Home:** today, the last 7, 30 or 90 days, or the last 12 months at a glance: sessions, handoffs, open tasks and tokens, tasks by due date, your budget, activity per project, a feed of what happened, and what's due next.
 - **Board:** Ideas → Active → Needs you → Done, updated live.
 - **Library:** every item keeps its handoff docs and documents (versioned), a work log of summaries, the files it created or edited, and the full transcript. You can browse the library by project and search across all of it. Archiving an item takes it off the board and keeps it in the library. **Download all** exports an item as a zip.
 
 ## What it looks like
+
+**Home.** The day, week, month, quarter or year at a glance: sessions, handoffs, tasks by due date, cost, activity per project and what happened lately. Everything on it opens the item it's about.
+
+![The Home page, with totals for the last 30 days, tasks by due date, cost by model and activity per project](docs/screenshots/home.png)
 
 **The board.** Sessions and chats appear on their own as they happen, and the ticker across the top keeps a running count of tokens.
 
@@ -221,6 +226,8 @@ Claude Code's own memory files (`~/.claude/projects/*/memory`) are excluded.
 ## API
 
 All `/api/*` calls need `Authorization: Bearer <HUB_TOKEN>`. The live stream (`/api/stream`) also takes `?token=`, because browsers can't set headers on it; no other address does.
+
+`GET /api/home?today=YYYY-MM-DD&days=7` (or `1`, `30`, `90`, `365`) returns everything the Home page shows. `POST /api/digests` writes this week's project digests now instead of waiting for Monday (admins only).
 
 Generic ingest, for any tool:
 

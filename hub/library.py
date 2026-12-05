@@ -156,6 +156,35 @@ def library_overview(today="") -> list:
     return out
 
 
+def unrecorded_projects() -> int:
+    """How many active projects have recent coding work and no handoff since: the same rule library_overview() flags
+    as unrecorded, worked out in a few passes instead of several queries per project."""
+    stale, recent = max(1, int_setting("stale_handoff_days", 7)) * 86400, 14 * 86400
+    projects = db.conn.execute(
+        """
+        SELECT p.id, p.name, MAX(COALESCE(MAX(c.last_activity), 0), p.updated_at) AS last_activity
+        FROM projects p JOIN cards c ON c.project=p.name AND c.deleted_at IS NULL
+        WHERE p.status='active' GROUP BY p.id HAVING SUM(c.source='code') > 0
+        """).fetchall()
+    projects = [p for p in projects if now() - p["last_activity"] < recent]
+    if not projects:
+        return 0
+    # The project behind each owner of a handoff: a card, a task or the project itself.
+    owner = {f"project:{p['id']}": p["id"] for p in projects}
+    by_name = {p["name"]: p["id"] for p in projects}
+    for r in db.conn.execute("SELECT id, project FROM cards WHERE deleted_at IS NULL"):
+        if r["project"] in by_name:
+            owner[r["id"]] = by_name[r["project"]]
+    for r in db.conn.execute("SELECT id, project_id FROM tasks"):
+        owner[f"task:{r['id']}"] = r["project_id"]
+    last = {}
+    for r in db.conn.execute("SELECT card_id, MAX(created_at) at FROM attachments WHERE kind='handoff' GROUP BY card_id"):
+        pid = owner.get(r["card_id"])
+        if pid:
+            last[pid] = max(last.get(pid, 0), r["at"])
+    return sum(1 for p in projects if p["last_activity"] > last.get(p["id"], 0) and now() - last.get(p["id"], 0) > stale)
+
+
 def search(q: str, limit=60):
     terms = re.findall(r"[\w.-]+", q)[:12]
     if not terms:

@@ -29,6 +29,7 @@
 <div class="shell">
 <nav class="rail" id="rail" aria-label="Main">
   <div class="rail-brand"><span class="live" id="live" title="Disconnected"></span>VB AI Hub</div>
+  <button class="rail-link" data-view="home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-7 9 7"></path><path d="M5 10v10h5v-6h4v6h5V10"></path></svg>Home</button>
   <button class="rail-link" data-view="board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1"></rect><rect x="10" y="4" width="5" height="10" rx="1"></rect><rect x="17" y="4" width="4" height="13" rx="1"></rect></svg>Board</button>
   <button class="rail-link" data-view="tasks"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 3 3 8-8"></path><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"></path></svg>Tasks</button>
   <button class="rail-link" data-view="library"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>Library</button>
@@ -60,6 +61,7 @@
 <div class="srctabs" id="srcSeg" role="group" aria-label="Source"></div>
 <div class="work">
 <main>
+  <section class="view" id="homeView"></section>
   <section class="view on" id="boardView"><div class="coltabs" id="colTabs" role="tablist" aria-label="Columns"></div><div class="board" id="board"></div></section>
   <section class="view" id="tasksView"></section>
   <section class="view" id="libraryView"><div class="lib-main" id="libMain"></div></section>
@@ -226,6 +228,7 @@
 </div>
 </div>
 <nav class="bottomnav" aria-label="Main">
+  <button data-view="home">Home</button>
   <button data-view="board">Board</button>
   <button data-view="tasks">Tasks</button>
   <button data-view="library">Library</button>
@@ -317,6 +320,7 @@
 <script src="/js/settings.js"></script>
 <script src="/js/ticker.js"></script>
 <script src="/js/usage.js"></script>
+<script src="/js/home.js"></script>
 <script src="/js/live.js"></script>
 <script src="/js/boot.js"></script>
 </body>
